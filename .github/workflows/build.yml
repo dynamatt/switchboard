@@ -24,7 +24,7 @@ jobs:
       IS_TAG: ${{ startsWith(github.ref, 'refs/tags/v') }}
       CAN_ATTEST: ${{ github.event_name == 'push' && !github.event.repository.private }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Test
         run: swift test
@@ -51,7 +51,7 @@ jobs:
           ls -l screenshots
 
       - name: Upload screenshots
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: screenshots
           path: screenshots/
@@ -59,14 +59,14 @@ jobs:
 
       - name: Sign with GitHub artifact attestation
         if: env.CAN_ATTEST == 'true'
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: |
             dist/*.zip
             build/Switchboard.app/Contents/MacOS/Switchboard
 
       - name: Upload build
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: switchboard
           path: dist/
@@ -82,4 +82,11 @@ jobs:
         if: env.IS_TAG == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --title "Switchboard ${GITHUB_REF_NAME#v}" --generate-notes
+        # A release may already exist (e.g. drafted by hand in the web UI before tagging):
+        # then attach the build to it instead of failing.
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* --title "Switchboard ${GITHUB_REF_NAME#v}" --generate-notes --verify-tag
+          fi
