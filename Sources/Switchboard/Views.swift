@@ -96,7 +96,7 @@ struct ServiceRow: View {
         .background(hovering ? Color.primary.opacity(0.06) : .clear, in: RoundedRectangle(cornerRadius: 6))
         .onHover { hovering = $0 }
         .contextMenu {
-            Button("Restart") { store.restart(service) }.disabled(!state.isRunning)
+            Button("Restart") { store.restart(service) }.disabled(!state.isRunning && !state.isStarting)
             if service.url != nil {
                 Button("Open in Browser") { store.openInBrowser(service) }.disabled(!state.isRunning)
             }
@@ -113,6 +113,9 @@ struct ServiceRow: View {
         case .running:
             guard let url = service.url, let host = url.host else { return "Running" }
             return url.port.map { "\(host):\($0)" } ?? host
+        case .starting:
+            guard let url = service.url, let host = url.host else { return "Starting…" }
+            return "Waiting for " + (url.port.map { "\(host):\($0)" } ?? host) + "…"
         case .stopping: return "Stopping…"
         case .failed(let message): return message
         case .stopped: return service.command
@@ -133,6 +136,7 @@ struct StatusDot: View {
     private var color: Color {
         switch state {
         case .running: return .green
+        case .starting: return .yellow
         case .stopping: return .orange
         case .failed: return .red
         case .stopped: return Color.secondary.opacity(0.5)
@@ -142,6 +146,7 @@ struct StatusDot: View {
     private var label: String {
         switch state {
         case .running: return "Running"
+        case .starting: return "Starting"
         case .stopping: return "Stopping"
         case .failed: return "Failed"
         case .stopped: return "Stopped"

@@ -16,7 +16,7 @@ Click the <picture><source media="(prefers-color-scheme: dark)" srcset="docs/scr
 |---|---|
 | Switch | Starts or stops the service |
 | Compass button | Opens the service's `port` or `url` in your browser (while running) |
-| Dot | Green running, red failed (with the exit code), grey stopped |
+| Dot | Yellow starting (waiting for its `port` or `url` to answer), green running, red failed (with the exit code), grey stopped |
 | Right-click a service | Restart, Open in Browser, Show Log, Copy Command |
 | ⚙ | Edit Config, Reload Config, Show Logs in Finder, Launch at Login, Quit |
 
@@ -87,7 +87,7 @@ services:
 |---|---|---|
 | `name` | ✅ | Label in the menu. Must be unique |
 | `command` | ✅ | Run with your login shell (`$SHELL -l -c`), so your usual `PATH` works |
-| `port` | | Shows a browser button for `http://localhost:<port>` |
+| `port` | | Shows a browser button for `http://localhost:<port>`, and the service turns green only once it answers there |
 | `url` | | Same, with a full `http(s)://` address. Use either `port` or `url` |
 | `cwd` | | Folder to run in. `~` allowed. Default: your home folder |
 | `env` | | Extra environment variables |
@@ -101,6 +101,7 @@ Not supported: tabs, `|` / `>` blocks, anchors. Errors are shown in the menu wit
 | | |
 |---|---|
 | Start | Each service runs in its own process group |
+| Ready | With a `port` or `url`, the dot stays yellow until a request there gets an answer (any HTTP status except 502, 503 and 504; a non-HTTP service counts once it accepts the connection). Redirects are not followed |
 | Stop | `SIGTERM` to the whole group, `SIGKILL` after 5 s |
 | Quit | Stops every service before exiting |
 | Logs | `~/Library/Logs/Switchboard/<name>.log`, owner-only, rotated at 10 MB. Right-click a service › **Show Log** |

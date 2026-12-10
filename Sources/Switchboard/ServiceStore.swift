@@ -6,12 +6,15 @@ import SwitchboardCore
 
 enum RunState: Equatable {
     case stopped
+    /// Process started; waiting for its `port` or `url` to answer.
+    case starting(since: Date)
     case running(since: Date)
     case stopping
     case failed(String)
 
     var isRunning: Bool { if case .running = self { return true } else { return false } }
-    var isActive: Bool { isRunning || self == .stopping }
+    var isStarting: Bool { if case .starting = self { return true } else { return false } }
+    var isActive: Bool { isRunning || isStarting || self == .stopping }
 }
 
 /// Owns the config, the child processes and their state. Used only from the main thread.
@@ -29,6 +32,7 @@ final class ServiceStore: ObservableObject {
     }
 
     private var children: [String: Child] = [:]
+    private var readinessChecks: [String: Task<Void, Never>] = [:]
     private var pendingRestarts: Set<String> = []
     private var configuredNames: Set<String> = []
     private var watchers: [DispatchSourceFileSystemObject] = []
@@ -123,7 +127,12 @@ final class ServiceStore: ObservableObject {
             let source = DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit, queue: .main)
             source.setEventHandler { [weak self] in self?.reap(service.name, pid: pid) }
             children[service.name] = Child(pid: pid, source: source)
-            states[service.name] = .running(since: Date())
+            if let url = service.url {
+                states[service.name] = .starting(since: Date())
+                waitUntilServing(service.name, pid: pid, url: url)
+            } else {
+                states[service.name] = .running(since: Date())
+            }
             source.resume()
             // Covers a process that exited before the source was armed.
             DispatchQueue.main.async { [weak self] in self?.reap(service.name, pid: pid) }
@@ -159,6 +168,7 @@ final class ServiceStore: ObservableObject {
 
         child.source.cancel()
         children[name] = nil
+        readinessChecks.removeValue(forKey: name)?.cancel()
         Darwin.kill(-pid, SIGTERM)  // clean up anything the shell left behind in its group
 
         let signal = status & 0x7f
@@ -177,6 +187,56 @@ final class ServiceStore: ObservableObject {
             services.removeAll { $0.name == name }  // was removed from the config while running
             states[name] = nil
         }
+    }
+
+    // MARK: Readiness
+
+    /// Polls the service's `port` or `url` until it answers, then turns the service green.
+    private func waitUntilServing(_ name: String, pid: pid_t, url: URL) {
+        readinessChecks[name]?.cancel()
+        readinessChecks[name] = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                let ready = await Self.isServing(url)
+                guard let self, self.children[name]?.pid == pid, self.states[name]?.isStarting == true else { return }
+                if ready {
+                    self.states[name] = .running(since: Date())
+                    self.readinessChecks[name] = nil
+                    return
+                }
+                try? await Task.sleep(nanoseconds: 500_000_000)
+            }
+        }
+    }
+
+    private static let probeSession: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        config.urlCache = nil
+        config.httpCookieStorage = nil
+        config.timeoutIntervalForRequest = 10  // a dev server may take a while to build the first page
+        return URLSession(configuration: config)
+    }()
+
+    /// One GET request. Returns as soon as the response headers arrive, without downloading the page.
+    private static func isServing(_ url: URL) async -> Bool {
+        let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+        do {
+            let (bytes, response) = try await probeSession.bytes(for: request, delegate: NoRedirects.shared)
+            bytes.task.cancel()
+            guard let http = response as? HTTPURLResponse else { return true }
+            return Readiness.isReady(statusCode: http.statusCode)
+        } catch let error as URLError {
+            return Readiness.isReady(error: error.code)
+        } catch {
+            return false
+        }
+    }
+
+    /// A redirect is an answer: don't follow it (it may point to a login page on another host).
+    private final class NoRedirects: NSObject, URLSessionTaskDelegate {
+        static let shared = NoRedirects()
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest) async -> URLRequest? { nil }
     }
 
     /// Called when the app quits: stop everything and wait briefly, so nothing is left running.
