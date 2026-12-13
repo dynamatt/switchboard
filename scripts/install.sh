@@ -12,6 +12,7 @@
 set -euo pipefail
 
 REPO="dynamatt/switchboard"
+work=""
 
 main() {
     local force=false
@@ -47,8 +48,7 @@ main() {
         say "Installing Switchboard $latest"
     fi
 
-    local work
-    work="$(mktemp -d)"
+    work="$(mktemp -d)"  # global: the EXIT trap runs after main has returned
     trap 'rm -rf "$work"' EXIT
 
     gh release download "$tag" --repo "$REPO" --pattern "Switchboard-*.zip" --dir "$work"
