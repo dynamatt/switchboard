@@ -30,10 +30,27 @@ Screenshots are rendered by the app itself on macOS in CI (`Switchboard --screen
 
 Requires macOS 13+. Builds run on both Apple silicon and Intel.
 
-### Download a release
+### Install or upgrade (recommended)
+
+Needs the [GitHub CLI](https://cli.github.com), signed in (`brew install gh && gh auth login`).
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/dynamatt/switchboard/main/scripts/install.sh | bash
+```
+
+| Step | |
+|---|---|
+| Download | Latest release zip, with `gh release download` |
+| Verify | `gh attestation verify`: installs nothing unless this repo's workflow built it |
+| Upgrade | Skips if the latest is installed (`bash -s -- --force` to reinstall); otherwise quits Switchboard (its services stop) and replaces it |
+| Launch | Opens the app. No macOS "unidentified developer" block, because files fetched with `gh` aren't marked as downloaded |
+
+Run the same line again to upgrade. Set `SWITCHBOARD_DIR=~/Applications` to install somewhere other than `/Applications`.
+
+### Download a release by hand
 
 1. Download `Switchboard-<version>.zip` from [Releases](../../releases).
-2. Check it was built by this repo's GitHub workflow (needs the [GitHub CLI](https://cli.github.com)):
+2. Check it was built by this repo's GitHub workflow:
    ```sh
    gh attestation verify Switchboard-<version>.zip --repo dynamatt/switchboard
    ```
