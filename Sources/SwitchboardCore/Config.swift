@@ -129,7 +129,7 @@ public enum SwitchboardConfig {
     # Switchboard services. Save this file and the menu updates automatically.
     #
     # Each service needs a name and a command. Optional keys:
-    #   port: 8000                       adds a browser button for http://localhost:8000
+    #   port: 8000                       adds a browser button for http://localhost:8000; green once it answers
     #   url: http://localhost:8000/docs  same, with a custom address (use instead of port)
     #   cwd: ~/projects/site             folder to run the command in (default: your home folder)
     #   env: { DEBUG: "1" }              extra environment variables

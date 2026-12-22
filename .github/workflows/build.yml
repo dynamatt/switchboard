@@ -50,6 +50,22 @@ jobs:
           kill $pid 2>/dev/null || true
           ls -l screenshots
 
+      - name: Test the install script against the latest release
+        if: env.IS_TAG != 'true' && github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SWITCHBOARD_DIR: ${{ runner.temp }}/apps
+        run: |
+          mkdir -p "$SWITCHBOARD_DIR"
+          scripts/install.sh                                   # fresh install
+          scripts/install.sh | tee second.txt                  # already the latest: does nothing
+          grep -q "up to date" second.txt
+          pkill -x Switchboard || true                         # CI can't answer the Automation prompt to quit it
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString 0.0.1" "$SWITCHBOARD_DIR/Switchboard.app/Contents/Info.plist"
+          scripts/install.sh | tee third.txt                   # older copy: upgrades it
+          grep -q "Upgrading Switchboard 0.0.1" third.txt
+          pkill -x Switchboard || true
+
       - name: Upload screenshots
         uses: actions/upload-artifact@v7
         with:

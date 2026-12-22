@@ -16,7 +16,7 @@ Click the <picture><source media="(prefers-color-scheme: dark)" srcset="docs/scr
 |---|---|
 | Switch | Starts or stops the service |
 | Compass button | Opens the service's `port` or `url` in your browser (while running) |
-| Dot | Green running, red failed (with the exit code), grey stopped |
+| Dot | Yellow starting (waiting for its `port` or `url` to answer), green running, red failed (with the exit code), grey stopped |
 | Right-click a service | Restart, Open in Browser, Show Log, Copy Command |
 | ⚙ | Edit Config, Reload Config, Show Logs in Finder, Launch at Login, Quit |
 
@@ -30,10 +30,27 @@ Screenshots are rendered by the app itself on macOS in CI (`Switchboard --screen
 
 Requires macOS 13+. Builds run on both Apple silicon and Intel.
 
-### Download a release
+### Install or upgrade (recommended)
+
+Needs the [GitHub CLI](https://cli.github.com), signed in (`brew install gh && gh auth login`).
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/dynamatt/switchboard/main/scripts/install.sh | bash
+```
+
+| Step | |
+|---|---|
+| Download | Latest release zip, with `gh release download` |
+| Verify | `gh attestation verify`: installs nothing unless this repo's workflow built it |
+| Upgrade | Skips if the latest is installed (`bash -s -- --force` to reinstall); otherwise quits Switchboard (its services stop) and replaces it |
+| Launch | Opens the app. No macOS "unidentified developer" block, because files fetched with `gh` aren't marked as downloaded |
+
+Run the same line again to upgrade. Set `SWITCHBOARD_DIR=~/Applications` to install somewhere other than `/Applications`.
+
+### Download a release by hand
 
 1. Download `Switchboard-<version>.zip` from [Releases](../../releases).
-2. Check it was built by this repo's GitHub workflow (needs the [GitHub CLI](https://cli.github.com)):
+2. Check it was built by this repo's GitHub workflow:
    ```sh
    gh attestation verify Switchboard-<version>.zip --repo dynamatt/switchboard
    ```
@@ -87,7 +104,7 @@ services:
 |---|---|---|
 | `name` | ✅ | Label in the menu. Must be unique |
 | `command` | ✅ | Run with your login shell (`$SHELL -l -c`), so your usual `PATH` works |
-| `port` | | Shows a browser button for `http://localhost:<port>` |
+| `port` | | Shows a browser button for `http://localhost:<port>`, and the service turns green only once it answers there |
 | `url` | | Same, with a full `http(s)://` address. Use either `port` or `url` |
 | `cwd` | | Folder to run in. `~` allowed. Default: your home folder |
 | `env` | | Extra environment variables |
@@ -101,6 +118,7 @@ Not supported: tabs, `|` / `>` blocks, anchors. Errors are shown in the menu wit
 | | |
 |---|---|
 | Start | Each service runs in its own process group |
+| Ready | With a `port` or `url`, the dot stays yellow until a request there gets an answer (any HTTP status except 502, 503 and 504; a non-HTTP service counts once it accepts the connection). Redirects are not followed |
 | Stop | `SIGTERM` to the whole group, `SIGKILL` after 5 s |
 | Quit | Stops every service before exiting |
 | Logs | `~/Library/Logs/Switchboard/<name>.log`, owner-only, rotated at 10 MB. Right-click a service › **Show Log** |
